@@ -1,0 +1,3 @@
+ModPlayer by RndMnkIII. 2026
+-------------------------------------------------------------------------
+Module player based on XMP-lite and using openfpgaOS SDK by @thinkelastic

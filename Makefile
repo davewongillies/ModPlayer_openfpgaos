@@ -8,8 +8,8 @@
 #   make package      Package game core into a ZIP
 
 # ── Paths ────────────────────────────────────────────────────────
-CORE_ID      = ThinkElastic.openfpgaOS
-PLATFORM     = openfpgaos
+CORE_ID      = RndMnkIII.ModPlayer
+PLATFORM     = modplayer
 RELEASE      = build/sdk
 REL_CORE     = $(RELEASE)/Cores/$(CORE_ID)
 REL_ASSETS   = $(RELEASE)/Assets/$(PLATFORM)/common
@@ -17,19 +17,27 @@ REL_INSTANCE = $(RELEASE)/Assets/$(PLATFORM)/$(CORE_ID)
 REL_PLATFORM = $(RELEASE)/Platforms
 RUNTIME      = runtime
 
+# ── Check if src/apps exists and has buildable content ───────────
+HAS_APPS := $(wildcard src/apps/Makefile)
+
 # ── Default target ───────────────────────────────────────────────
 all: apps tools release
 
 # ── Build all bundled apps ───────────────────────────────────────
 apps:
+ifneq ($(HAS_APPS),)
 	$(MAKE) -C src/apps
-	@# Also build standalone games in src/<name>/ (created by customize.sh)
+endif
 	@for d in src/*/; do \
 		[ "$$d" = "src/apps/" ] || [ "$$d" = "src/sdk/" ] && continue; \
-		[ -f "$$d/main.c" ] || [ -f "$$d/of_main.c" ] || continue; \
+		[ -f "$$d/main.c" ] || [ -f "$$d/of_main.c" ] || [ -f "$$d/Makefile" ] || continue; \
 		name=$$(basename "$$d"); \
 		echo "Building standalone: $$name..."; \
-		$(MAKE) -C "$$d" -f $(CURDIR)/src/apps/app.mk SDK_DIR=$(CURDIR)/src/sdk || exit 1; \
+		if [ -f "$$d/Makefile" ]; then \
+			$(MAKE) -C "$$d" SDK_DIR=$(CURDIR)/src/sdk || exit 1; \
+		else \
+			$(MAKE) -C "$$d" -f $(CURDIR)/src/apps/app.mk SDK_DIR=$(CURDIR)/src/sdk || exit 1; \
+		fi; \
 		[ -f "$$d/app.elf" ] && mv "$$d/app.elf" "$$d/$$name.elf" 2>/dev/null; \
 	done
 
@@ -48,18 +56,21 @@ release: apps
 	@# OS binary
 	@cp $(RUNTIME)/os.bin $(REL_ASSETS)/
 	@# Bundled apps + data files
-	@for d in src/apps/*/; do \
-		name=$$(basename "$$d"); \
-		[ -f "$$d/app.elf" ] && cp "$$d/app.elf" "$(REL_ASSETS)/$$name.elf" || true; \
-		find "$$d" -maxdepth 1 \( -name "*.mid" -o -name "*.wav" -o -name "*.dat" -o -name "*.png" \) \
-			-exec cp {} "$(REL_ASSETS)/" \; 2>/dev/null || true; \
-	done
+	@if [ -d src/apps ]; then \
+		for d in src/apps/*/; do \
+			[ -d "$$d" ] || continue; \
+			name=$$(basename "$$d"); \
+			[ -f "$$d/app.elf" ] && cp "$$d/app.elf" "$(REL_ASSETS)/$$name.elf" || true; \
+			find "$$d" -maxdepth 1 \( -name "*.mid" -o -name "*.wav" -o -name "*.mod" -o -name "*.s3m" -o -name "*.xm" -o -name "*.it" -o -name "*.dat" -o -name "*.png" \) \
+				-exec cp {} "$(REL_ASSETS)/" \; 2>/dev/null || true; \
+		done; \
+	fi
 	@# Standalone games (src/<name>/<name>.elf)
 	@for d in src/*/; do \
 		[ "$$d" = "src/apps/" ] || [ "$$d" = "src/sdk/" ] && continue; \
 		name=$$(basename "$$d"); \
 		[ -f "$$d/$$name.elf" ] && cp "$$d/$$name.elf" "$(REL_ASSETS)/" || true; \
-		find "$$d" -maxdepth 1 \( -name "*.mid" -o -name "*.wav" -o -name "*.dat" -o -name "*.png" \) \
+		find "$$d" -maxdepth 1 \( -name "*.mid" -o -name "*.wav" -o -name "*.mod" -o -name "*.s3m" -o -name "*.xm" -o -name "*.it" -o -name "*.dat" -o -name "*.png" \) \
 			-exec cp {} "$(REL_ASSETS)/" \; 2>/dev/null || true; \
 	done
 	@# Instance JSONs
@@ -76,8 +87,15 @@ tools:
 
 # ── Clean ────────────────────────────────────────────────────────
 clean:
+ifneq ($(HAS_APPS),)
 	$(MAKE) -C src/apps clean
+endif
 	$(MAKE) -C src/tools/phdp clean
+	@for d in src/*/; do \
+		[ "$$d" = "src/apps/" ] || [ "$$d" = "src/sdk/" ] && continue; \
+		[ -f "$$d/Makefile" ] || continue; \
+		$(MAKE) -C "$$d" clean; \
+	done
 	rm -rf build releases
 
 # ── Core packaging ───────────────────────────────────────────────
